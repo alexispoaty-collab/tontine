@@ -7,7 +7,7 @@ if (!/test/i.test(process.env.DB_NAME ?? "")) {
 }
 export const db = prisma;
 
-const TABLES = ["reminder", "payment_declaration", "contribution", "cycle", "audit_log", "subscription_invoice", "tontine_member", "tontine", "session", "account", "verification", "user"];
+const TABLES = ["reminder", "payment_declaration", "contribution", "cycle", "audit_log", "subscription_invoice", "tontine_member", "tontine", "access_code", "session", "account", "verification", "user"];
 export async function resetDb() {
   for (const t of TABLES) await db.$executeRawUnsafe(`DELETE FROM \`${t}\``);
 }

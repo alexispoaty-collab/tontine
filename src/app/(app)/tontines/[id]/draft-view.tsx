@@ -74,7 +74,7 @@ export function DraftView({ tontine: t, me }: { tontine: Tontine & { members: M[
             {hid}
             <label className="field"><span>Nom complet</span><input name="name" required minLength={2} /></label>
             <label className="field"><span>Téléphone, au format international</span><input name="phone" type="tel" defaultValue="+241 " required /></label>
-            <p className="small muted">La personne se connectera avec ce numéro. Ajouter ou retirer un membre remet l'ordre de passage à zéro.</p>
+            <p className="small muted">La personne activera son compte avec un code d'accès que vous lui remettrez (section « Accès des membres », en bas de page). Ajouter ou retirer un membre remet l'ordre de passage à zéro.</p>
           </ActionForm>
         </section>
       )}

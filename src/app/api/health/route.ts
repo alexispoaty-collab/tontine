@@ -5,7 +5,7 @@ import { auth } from "@/lib/auth";
 export const dynamic = "force-dynamic";
 
 const EXPECTED = [
-  "account", "audit_log", "contribution", "cycle", "payment_declaration", "reminder",
+  "access_code", "account", "audit_log", "contribution", "cycle", "payment_declaration", "reminder",
   "session", "subscription_invoice", "tontine", "tontine_member", "user", "verification",
 ];
 // Adresse de documentation (RFC 5737) : n'appartient à personne, sert au test d'usurpation.
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
   if (admin?.platformRole !== "ADMIN") return Response.json({ ok, ...probe }, { status: ok ? 200 : 503 });
 
   const env = Object.fromEntries(
-    ["DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "CRON_SECRET_KEY", "OTP_DEBUG"]
+    ["DB_HOST", "DB_NAME", "DB_USER", "DB_PASSWORD", "BETTER_AUTH_SECRET", "BETTER_AUTH_URL", "CRON_SECRET_KEY", "PIN_PEPPER", "ADMIN_SETUP_CODE"]
       .map((k) => [k, Boolean(process.env[k])]),
   );
   // Chaîne X-Forwarded-For décrite sans afficher aucune adresse.
