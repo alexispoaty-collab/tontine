@@ -15,3 +15,9 @@ export function reminderText(p: { kind: "DUE_SOON" | "OVERDUE" | "PAYOUT_CONFIRM
   const when = p.kind === "DUE_SOON" ? `est attendue le ${fmtDate(p.dueDate)}` : `était attendue le ${fmtDate(p.dueDate)}`;
   return `Bonjour ${first}, votre cotisation de ${formatFcfa(p.remaining)} pour le tour ${p.cycleNumber} de « ${p.tontineName} » ${when}. Après paiement, déclarez l'identifiant de transaction ici : ${p.appUrl}`;
 }
+
+// Message accompagnant un code d'accès (activation d'un compte ou PIN oublié), envoyé par le responsable de la tontine.
+export function accessCodeText(p: { memberName: string; code: string; appUrl: string }) {
+  const first = p.memberName.split(" ")[0];
+  return `Bonjour ${first}, voici votre code d'accès à l'application Tontine : ${p.code}. Il est valable 72 heures et ne sert qu'une fois. Ouvrez ${p.appUrl}/connexion, choisissez « J'ai un code d'accès », saisissez votre numéro et ce code, puis choisissez un PIN à 4 chiffres. Ne communiquez ce code à personne.`;
+}

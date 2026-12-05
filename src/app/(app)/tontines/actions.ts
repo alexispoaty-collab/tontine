@@ -13,6 +13,9 @@ import { declarePayout, confirmPayout } from "@/server/tontine/payout";
 import { waivePenalty } from "@/server/tontine/penalties";
 import { markReminderSent } from "@/server/tontine/reminders";
 import { formatFcfa } from "@/lib/money";
+import { normalizePhone as normalizePhoneOrNull } from "@/lib/phone";
+import { issueAccessCode } from "@/server/accounts";
+import { accessCodeText, whatsappLink } from "@/server/notifications/whatsapp-link";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => {
@@ -59,7 +62,33 @@ export async function createTontineAction(_: ActionResult, f: FormData): Promise
 
 export async function addMemberAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => { await addMember(prisma, { tontineId: tid, actorUserId: uid, name: s(f, "name"), phone: s(f, "phone") }); return "Membre ajouté."; });
+  return run(tid, async (uid) => {
+    // Un numéro qui a déjà un PIN appartient à quelqu'un qui s'est inscrit lui-même : le responsable doit vérifier l'identité.
+    const p = normalizePhoneOrNull(s(f, "phone"));
+    const existing = p ? await prisma.user.findUnique({ where: { phoneNumber: p }, select: { name: true, pinSetAt: true } }) : null;
+    await addMember(prisma, { tontineId: tid, actorUserId: uid, name: s(f, "name"), phone: s(f, "phone") });
+    return existing?.pinSetAt
+      ? `Membre ajouté. Attention : ce numéro a déjà un compte au nom de « ${existing.name} ». Vérifiez que c'est bien la personne que vous attendez.`
+      : "Membre ajouté. Remettez-lui un code d'accès (section « Accès des membres ») pour qu'elle active son compte.";
+  });
+}
+
+// Code d'accès à usage unique pour un membre : activation du compte ou PIN oublié. Affiché une seule fois.
+export async function issueAccessCodeAction(_: ActionResult, f: FormData): Promise<ActionResult> {
+  const user = await requireUser();
+  try {
+    const r = await issueAccessCode(prisma, { actorUserId: user.id, targetUserId: s(f, "userId") });
+    return {
+      ok: true,
+      message: `Code d'accès de ${r.name} : ${r.code}. Valable 72 heures, il ne sera plus affiché : transmettez-le maintenant.`,
+      href: whatsappLink(r.phone, accessCodeText({ memberName: r.name, code: r.code, appUrl: process.env.BETTER_AUTH_URL ?? "" })),
+      hrefLabel: "Envoyer par WhatsApp",
+    };
+  } catch (e) {
+    if (e instanceof DomainError) return { ok: false, message: e.message };
+    console.error("[action]", e);
+    return { ok: false, message: "Erreur inattendue. Réessayez dans un instant." };
+  }
 }
 export async function removeMemberAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");

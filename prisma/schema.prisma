@@ -37,13 +37,13 @@ enum Frequency {
 }
 
 enum PayoutMode {
-  DRAW           // ordre tiré au sort une seule fois, à l'activation (graine conservée)
-  MANUAL         // ordre fixé par le trésorier (glisser-déposer), gelé à l'activation
+  DRAW // ordre tiré au sort une seule fois, à l'activation (graine conservée)
+  MANUAL // ordre fixé par le trésorier (glisser-déposer), gelé à l'activation
 }
 
 enum TontineStatus {
-  DRAFT     // constitution : ajout des membres, réglages modifiables
-  ACTIVE    // tours générés, réglages gelés
+  DRAFT // constitution : ajout des membres, réglages modifiables
+  ACTIVE // tours générés, réglages gelés
   COMPLETED // tous les tours PAID_OUT
   CANCELLED
 }
@@ -55,16 +55,16 @@ enum MemberRole {
 }
 
 enum CycleStatus {
-  PENDING         // tour futur
-  COLLECTING      // tour ouvert, cotisations attendues
+  PENDING // tour futur
+  COLLECTING // tour ouvert, cotisations attendues
   PAYOUT_DECLARED // le trésorier déclare avoir remis la cagnotte
-  PAID_OUT        // le bénéficiaire a confirmé la réception
+  PAID_OUT // le bénéficiaire a confirmé la réception
 }
 
 enum ContributionStatus {
   PENDING // rien de validé
   PARTIAL // validé < dû
-  PAID    // validé >= dû (+ pénalité éventuelle)
+  PAID // validé >= dû (+ pénalité éventuelle)
   // Le retard n'est PAS un statut : il se calcule (échéance dépassée et statut != PAID).
 }
 
@@ -76,19 +76,19 @@ enum PaymentMethod {
 }
 
 enum DeclarationStatus {
-  DECLARED  // saisie par le membre (ou le trésorier pour lui), en attente
+  DECLARED // saisie par le membre (ou le trésorier pour lui), en attente
   VALIDATED // confirmée par le trésorier
-  REJECTED  // refusée ; peut être corrigée puis re-soumise (même ligne)
+  REJECTED // refusée ; peut être corrigée puis re-soumise (même ligne)
 }
 
 enum ReminderKind {
-  DUE_SOON            // échéance dans moins de 24 h
-  OVERDUE             // en retard (sequence = 1, 2, 3… selon le palier)
+  DUE_SOON // échéance dans moins de 24 h
+  OVERDUE // en retard (sequence = 1, 2, 3… selon le palier)
   PAYOUT_CONFIRMATION // demande au bénéficiaire de confirmer la réception
 }
 
 enum ReminderChannel {
-  WHATSAPP_API  // envoi automatique (WhatsApp Cloud API, quand configurée)
+  WHATSAPP_API // envoi automatique (WhatsApp Cloud API, quand configurée)
   WHATSAPP_LINK // relance en un clic par le trésorier (lien wa.me), coût nul
   SMS
 }
@@ -121,11 +121,18 @@ model User {
   phoneNumber         String       @unique @db.VarChar(20) // E.164, ex. +24177123456
   phoneNumberVerified Boolean      @default(false)
   platformRole        PlatformRole @default(USER)
+  // Connexion par PIN à 4 chiffres (voir src/server/pin.ts). Le PIN n'est jamais stocké en clair :
+  // l'empreinte vit dans account.password (compte « credential » de Better Auth).
+  pinSetAt            DateTime? // null = compte sans PIN : activation par code d'accès
+  pinFailedCount      Int          @default(0)
+  pinLockedUntil      DateTime?
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
-  sessions Session[]
-  accounts Account[]
+  sessions          Session[]
+  accounts          Account[]
+  accessCodes       AccessCode[] @relation("AccessCodeTarget")
+  accessCodesIssued AccessCode[] @relation("AccessCodeIssuer")
 
   tontinesCreated      Tontine[]             @relation("TontineCreatedBy")
   memberships          TontineMember[]
@@ -173,7 +180,27 @@ model Account {
   @@map("account")
 }
 
-// Stocke les OTP (identifier = numéro de téléphone).
+// Code d'accès à usage unique, remis de la main à la main (WhatsApp) par un responsable de tontine
+// ou par l'administrateur : active un compte ajouté comme membre, ou réinitialise un PIN oublié.
+// Seule l'empreinte est stockée. Les lignes restent : elles servent de trace (qui a émis quoi, quand).
+model AccessCode {
+  id         String    @id @default(uuid()) @db.VarChar(36)
+  userId     String    @db.VarChar(36) // la personne qui pourra utiliser le code
+  codeHash   String    @db.VarChar(64)
+  expiresAt  DateTime
+  usedAt     DateTime? // utilisé, ou remplacé par un code plus récent
+  issuedById String?   @db.VarChar(36)
+  createdAt  DateTime  @default(now())
+
+  user     User  @relation("AccessCodeTarget", fields: [userId], references: [id], onDelete: Cascade)
+  issuedBy User? @relation("AccessCodeIssuer", fields: [issuedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, usedAt])
+  @@index([issuedById])
+  @@map("access_code")
+}
+
+// Stocke les OTP (identifier = numéro de téléphone). Inutilisée depuis le passage au PIN.
 model Verification {
   id         String   @id @default(uuid()) @db.VarChar(36)
   identifier String   @db.Text

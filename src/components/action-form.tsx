@@ -3,7 +3,7 @@ import { useActionState, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useFormStatus } from "react-dom";
 
-export type ActionResult = { ok: boolean; message?: string; redirectTo?: string } | null;
+export type ActionResult = { ok: boolean; message?: string; redirectTo?: string; href?: string; hrefLabel?: string } | null;
 type Action = (prev: ActionResult, formData: FormData) => Promise<ActionResult>;
 
 function Submit({ children, tone }: { children: ReactNode; tone: "primary" | "quiet" | "danger" }) {
@@ -29,6 +29,9 @@ export function ActionForm({ action, submit, tone = "primary", children, classNa
       {children}
       <Submit tone={tone}>{submit}</Submit>
       {state && <p role="status" className={state.ok ? "note-ok" : "note-err"}>{state.message}</p>}
+      {state?.ok && state.href && (
+        <a className="btn btn-primary" href={state.href} target="_blank" rel="noopener noreferrer" style={{ textDecoration: "none" }}>{state.hrefLabel ?? "Ouvrir"}</a>
+      )}
     </form>
   );
 }

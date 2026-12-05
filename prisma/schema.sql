@@ -17,11 +17,29 @@ CREATE TABLE `user` (
     `phoneNumber` VARCHAR(20) NOT NULL,
     `phoneNumberVerified` BOOLEAN NOT NULL DEFAULT false,
     `platformRole` ENUM('USER', 'ADMIN') NOT NULL DEFAULT 'USER',
+    `pinSetAt` DATETIME(3) NULL,
+    `pinFailedCount` INTEGER NOT NULL DEFAULT 0,
+    `pinLockedUntil` DATETIME(3) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     UNIQUE INDEX `user_email_key`(`email`),
     UNIQUE INDEX `user_phoneNumber_key`(`phoneNumber`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `access_code` (
+    `id` VARCHAR(36) NOT NULL,
+    `userId` VARCHAR(36) NOT NULL,
+    `codeHash` VARCHAR(64) NOT NULL,
+    `expiresAt` DATETIME(3) NOT NULL,
+    `usedAt` DATETIME(3) NULL,
+    `issuedById` VARCHAR(36) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `access_code_userId_usedAt_idx`(`userId`, `usedAt`),
+    INDEX `access_code_issuedById_idx`(`issuedById`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -309,3 +327,9 @@ ALTER TABLE `audit_log` ADD CONSTRAINT `audit_log_tontineId_fkey` FOREIGN KEY (`
 
 -- AddForeignKey
 ALTER TABLE `audit_log` ADD CONSTRAINT `audit_log_performedById_fkey` FOREIGN KEY (`performedById`) REFERENCES `user`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `access_code` ADD CONSTRAINT `access_code_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `user`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `access_code` ADD CONSTRAINT `access_code_issuedById_fkey` FOREIGN KEY (`issuedById`) REFERENCES `user`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;

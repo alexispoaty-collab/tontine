@@ -4,6 +4,7 @@ import { requireUser } from "@/server/session";
 import { FREQUENCY_LABEL, ROLE_LABEL, formatDate, formatFcfa } from "@/lib/format";
 import { DraftView } from "./draft-view";
 import { ActiveView } from "./active-view";
+import { MemberAccess } from "./member-access";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export default async function TontinePage({ params }: { params: Promise<{ id: st
       </p>
       <p className="small" style={{ margin: "0.5rem 0 0.5rem" }}><span className="chip">Vous : {ROLE_LABEL[me.role].toLowerCase()}</span></p>
       {t.status === "DRAFT" ? <DraftView tontine={t} me={me} /> : <ActiveView tontineId={t.id} me={me} />}
+      <MemberAccess tontineId={t.id} me={me} members={t.members} />
     </main>
   );
 }
