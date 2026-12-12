@@ -2,6 +2,7 @@
 -- Tontine — script d'initialisation MariaDB 11.8 (phpMyAdmin Hostinger)
 -- Dérivé de prisma/schema.prisma (Prisma 7.10). NE PAS MODIFIER À LA MAIN.
 -- Régénération : npm run db:sql
+-- (inclut le mode démonstration : table simulation, user.simulationId, tontine.simulationId)
 --
 -- Import : phpMyAdmin > sélectionner la base (colonne de gauche) > onglet SQL
 --          > coller l'intégralité > Exécuter. À exécuter UNE fois, sur une base vide.
@@ -20,11 +21,13 @@ CREATE TABLE `user` (
     `pinSetAt` DATETIME(3) NULL,
     `pinFailedCount` INTEGER NOT NULL DEFAULT 0,
     `pinLockedUntil` DATETIME(3) NULL,
+    `simulationId` VARCHAR(36) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     UNIQUE INDEX `user_email_key`(`email`),
     UNIQUE INDEX `user_phoneNumber_key`(`phoneNumber`),
+    INDEX `user_simulationId_idx`(`simulationId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -114,11 +117,25 @@ CREATE TABLE `tontine` (
     `completedAt` DATETIME(3) NULL,
     `cancelledAt` DATETIME(3) NULL,
     `createdById` VARCHAR(36) NOT NULL,
+    `simulationId` VARCHAR(36) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     INDEX `tontine_createdById_idx`(`createdById`),
     INDEX `tontine_status_idx`(`status`),
+    INDEX `tontine_simulationId_idx`(`simulationId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `simulation` (
+    `id` VARCHAR(36) NOT NULL,
+    `name` VARCHAR(150) NOT NULL,
+    `ownerId` VARCHAR(36) NOT NULL,
+    `simulatedNow` DATETIME(3) NOT NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `simulation_ownerId_idx`(`ownerId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -333,3 +350,12 @@ ALTER TABLE `access_code` ADD CONSTRAINT `access_code_userId_fkey` FOREIGN KEY (
 
 -- AddForeignKey
 ALTER TABLE `access_code` ADD CONSTRAINT `access_code_issuedById_fkey` FOREIGN KEY (`issuedById`) REFERENCES `user`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `user` ADD CONSTRAINT `user_simulationId_fkey` FOREIGN KEY (`simulationId`) REFERENCES `simulation`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `tontine` ADD CONSTRAINT `tontine_simulationId_fkey` FOREIGN KEY (`simulationId`) REFERENCES `simulation`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `simulation` ADD CONSTRAINT `simulation_ownerId_fkey` FOREIGN KEY (`ownerId`) REFERENCES `user`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;

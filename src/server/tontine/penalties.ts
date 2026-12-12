@@ -3,11 +3,12 @@ import { DomainError } from "../errors";
 import { requireMember } from "./access";
 import { addDays } from "./dates";
 import { LEDGER_TX, lockContribution, recomputeContribution } from "./ledger";
+import { REAL_SCOPE, type Scope } from "../simulation/scope";
 
 // Pas de pénalité par défaut (penaltyAmount = 0). Si la tontine en définit une, elle est appliquée
 // une seule fois par cotisation, après l'échéance + le délai de grâce. Appelé par le cron.
-export async function applyDuePenalties(db: Db, now = new Date()) {
-  const tontines = await db.tontine.findMany({ where: { status: "ACTIVE", penaltyAmount: { gt: 0 } } });
+export async function applyDuePenalties(db: Db, now = new Date(), scope: Scope = REAL_SCOPE) {
+  const tontines = await db.tontine.findMany({ where: { status: "ACTIVE", penaltyAmount: { gt: 0 }, simulationId: scope.simulationId } });
   let applied = 0;
   for (const t of tontines) {
     const cutoff = addDays(now, -t.penaltyGraceDays);

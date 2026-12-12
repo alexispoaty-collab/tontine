@@ -7,8 +7,10 @@ if (!/test/i.test(process.env.DB_NAME ?? "")) {
 }
 export const db = prisma;
 
-const TABLES = ["reminder", "payment_declaration", "contribution", "cycle", "audit_log", "subscription_invoice", "tontine_member", "tontine", "access_code", "session", "account", "verification", "user"];
+const TABLES = ["reminder", "payment_declaration", "contribution", "cycle", "audit_log", "subscription_invoice", "tontine_member", "tontine", "access_code", "session", "account", "verification", "simulation", "user"];
 export async function resetDb() {
+  // user.simulationId et simulation.ownerId se référencent mutuellement : on rompt le lien avant de vider.
+  await db.$executeRawUnsafe("UPDATE `user` SET simulationId = NULL");
   for (const t of TABLES) await db.$executeRawUnsafe(`DELETE FROM \`${t}\``);
 }
 

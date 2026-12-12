@@ -19,6 +19,11 @@ export function normalizePhone(raw: string): string | null {
   return /^\+[1-9]\d{7,14}$/.test(p) ? p : null;
 }
 
+// Numéros réservés aux personnages fictifs des simulations : +241 00 xx xx xx.
+// « 00 » est le préfixe d'appel international : aucun numéro national ne commence par 00,
+// donc aucune vraie personne ne peut porter un de ces numéros.
+export const isFictivePhone = (p: string) => /^\+24100\d{6}$/.test(p);
+
 // Un numéro est valide s'il est déjà sous sa forme normalisée : empêche la création
 // d'un second compte avec une autre écriture du même numéro.
 export const isNormalizedPhone = (p: string) => normalizePhone(p) === p;

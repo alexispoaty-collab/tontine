@@ -1,6 +1,7 @@
 import type { Db } from "../db-types";
 import { DomainError } from "../errors";
 import { requireMember } from "./access";
+import { REAL_SCOPE, type Scope } from "../simulation/scope";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -11,10 +12,10 @@ type Row = { cycleId: string; recipientMemberId: string; kind: "DUE_SOON" | "OVE
 // Appelé par le cron. Idempotent : l'unicité (tour, destinataire, type, palier) garantit
 // qu'un passage répété du cron ne crée aucun doublon. Si le cron a manqué un palier, seul
 // le dernier palier atteint est créé (pas de rafale de messages).
-export async function planReminders(db: Db, now = new Date()) {
+export async function planReminders(db: Db, now = new Date(), scope: Scope = REAL_SCOPE) {
   const t = now.getTime();
   const unpaid = await db.contribution.findMany({
-    where: { status: { not: "PAID" }, cycle: { tontine: { status: "ACTIVE" } } },
+    where: { status: { not: "PAID" }, cycle: { tontine: { status: "ACTIVE", simulationId: scope.simulationId } } },
     select: { memberId: true, cycleId: true, cycle: { select: { dueDate: true } } },
   });
   const rows: Row[] = [];
@@ -29,7 +30,7 @@ export async function planReminders(db: Db, now = new Date()) {
     }
   }
   const awaiting = await db.cycle.findMany({
-    where: { status: "PAYOUT_DECLARED", payoutDeclaredAt: { lt: new Date(t - DAY) }, tontine: { status: "ACTIVE" } },
+    where: { status: "PAYOUT_DECLARED", payoutDeclaredAt: { lt: new Date(t - DAY) }, tontine: { status: "ACTIVE", simulationId: scope.simulationId } },
     select: { id: true, beneficiaryMemberId: true },
   });
   for (const c of awaiting) {
@@ -48,7 +49,7 @@ export async function planReminders(db: Db, now = new Date()) {
   }
 
   // Relances devenues sans objet : cotisation soldée entre-temps.
-  const queued = await db.reminder.findMany({ where: { status: "QUEUED", kind: { in: ["DUE_SOON", "OVERDUE"] } }, select: { id: true, cycleId: true, recipientMemberId: true } });
+  const queued = await db.reminder.findMany({ where: { status: "QUEUED", kind: { in: ["DUE_SOON", "OVERDUE"] }, cycle: { tontine: { simulationId: scope.simulationId } } }, select: { id: true, cycleId: true, recipientMemberId: true } });
   let cancelled = 0;
   for (const r of queued) {
     const c = await db.contribution.findUnique({ where: { cycleId_memberId: { cycleId: r.cycleId, memberId: r.recipientMemberId } }, select: { status: true } });

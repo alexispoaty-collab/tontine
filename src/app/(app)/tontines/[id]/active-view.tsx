@@ -3,13 +3,14 @@ import { ActionForm } from "@/components/action-form";
 import { MemberStrip } from "@/components/member-strip";
 import { formatDate, formatFcfa, formatShortDate, todayIso, METHOD_LABEL } from "@/lib/format";
 import { planReminders } from "@/server/tontine/reminders";
+import { clockOfTontine } from "@/server/simulation/clock";
 import { reminderText, whatsappLink } from "@/server/notifications/whatsapp-link";
 import type { TontineMember } from "@/generated/prisma/client";
 import { declarePaymentAction, resubmitAction, reviewAction, declarePayoutAction, confirmPayoutAction, waivePenaltyAction, markSentAction } from "../actions";
 
 const CYCLE_STATUS = { PENDING: "À venir", COLLECTING: "En cours", PAYOUT_DECLARED: "Remise à confirmer", PAID_OUT: "Remis" } as const;
 
-function MethodFields({ amount, method = "AIRTEL_MONEY", reference = "", paidAt }: { amount: number; method?: string; reference?: string; paidAt?: boolean }) {
+function MethodFields({ amount, method = "AIRTEL_MONEY", reference = "", paidAt, today }: { amount: number; method?: string; reference?: string; paidAt?: boolean; today?: string }) {
   return (
     <>
       <label className="field"><span>Montant (FCFA)</span><input name="amount" inputMode="numeric" defaultValue={amount} required /></label>
@@ -17,14 +18,16 @@ function MethodFields({ amount, method = "AIRTEL_MONEY", reference = "", paidAt 
         <select name="method" defaultValue={method}>{Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
       </label>
       <label className="field"><span>Identifiant de transaction (dans le SMS de confirmation)</span><input name="reference" defaultValue={reference} autoCapitalize="characters" placeholder="Obligatoire pour Airtel et Moov" /></label>
-      {paidAt && <label className="field"><span>Date du paiement</span><input type="date" name="paidAt" defaultValue={todayIso()} required /></label>}
+      {paidAt && <label className="field"><span>Date du paiement</span><input type="date" name="paidAt" defaultValue={today ?? todayIso()} required /></label>}
     </>
   );
 }
 
 export async function ActiveView({ tontineId, me }: { tontineId: string; me: TontineMember }) {
   const manager = me.role === "TREASURER" || me.role === "PRESIDENT";
-  if (manager) await planReminders(prisma); // idempotent : tient lieu de cron tant que l'étape 4 n'est pas livrée
+  // Horloge de la tontine : l'heure réelle, ou l'heure fictive de sa simulation (et alors seulement ses relances sont préparées).
+  const { now, scope } = await clockOfTontine(prisma, tontineId);
+  if (manager) await planReminders(prisma, now, scope); // idempotent : tient lieu de cron tant que l'étape 4 n'est pas livrée
   const t = await prisma.tontine.findUniqueOrThrow({
     where: { id: tontineId },
     include: {
@@ -37,7 +40,7 @@ export async function ActiveView({ tontineId, me }: { tontineId: string; me: Ton
       },
     },
   });
-  const now = new Date();
+  const today = todayIso(now);
   const hid = <input type="hidden" name="tontineId" value={t.id} />;
   const current = t.cycles.find((c) => c.status === "COLLECTING" || c.status === "PAYOUT_DECLARED");
   const allContribs = t.cycles.flatMap((c) => c.contributions.map((x) => ({ ...x, cycle: c })));
@@ -121,7 +124,7 @@ export async function ActiveView({ tontineId, me }: { tontineId: string; me: Ton
             <label className="field"><span>Pour le tour</span>
               <select name="contributionId">{mine.map((x) => <option key={x.id} value={x.id}>Tour {x.cycle.cycleNumber}, échéance {formatShortDate(x.cycle.dueDate)}, reste {formatFcfa(x.amountDue + x.penaltyAmount - x.amountPaid)}</option>)}</select>
             </label>
-            <MethodFields amount={mine[0].amountDue + mine[0].penaltyAmount - mine[0].amountPaid} paidAt />
+            <MethodFields amount={mine[0].amountDue + mine[0].penaltyAmount - mine[0].amountPaid} paidAt today={today} />
             <label className="field"><span>Note (facultative)</span><input name="note" maxLength={500} /></label>
           </ActionForm>
         </section>
@@ -140,7 +143,7 @@ export async function ActiveView({ tontineId, me }: { tontineId: string; me: Ton
                 {d.status === "REJECTED" && (
                   <details style={{ marginTop: "0.5rem" }}><summary className="small">Motif : {d.rejectionReason}. Corriger</summary>
                     <ActionForm action={resubmitAction} submit="Renvoyer la déclaration" className="mt">{hid}<input type="hidden" name="declarationId" value={d.id} />
-                      <MethodFields amount={d.amount} method={d.method} reference={d.operatorReference ?? ""} paidAt />
+                      <MethodFields amount={d.amount} method={d.method} reference={d.operatorReference ?? ""} paidAt today={today} />
                     </ActionForm>
                   </details>
                 )}

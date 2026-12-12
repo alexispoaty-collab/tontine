@@ -16,6 +16,7 @@ import { formatFcfa } from "@/lib/money";
 import { normalizePhone as normalizePhoneOrNull } from "@/lib/phone";
 import { issueAccessCode } from "@/server/accounts";
 import { accessCodeText, whatsappLink } from "@/server/notifications/whatsapp-link";
+import { clockOfTontine } from "@/server/simulation/clock";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string) => {
@@ -25,10 +26,12 @@ const int = (f: FormData, k: string) => {
 const localDate = (iso: string) => new Date(`${iso}T12:00:00Z`);
 
 // Exécute une action métier : erreur métier -> message affiché ; erreur inattendue -> message générique + journal.
-async function run(tontineId: string | null, fn: (userId: string) => Promise<string>): Promise<ActionResult> {
+// `now` est l'horloge de la tontine : l'heure réelle, ou l'heure fictive si la tontine appartient à une démonstration.
+async function run(tontineId: string | null, fn: (userId: string, now: Date) => Promise<string>): Promise<ActionResult> {
   const user = await requireUser();
   try {
-    const message = await fn(user.id);
+    const now = tontineId ? (await clockOfTontine(prisma, tontineId)).now : new Date();
+    const message = await fn(user.id, now);
     revalidatePath(tontineId ? `/tontines/${tontineId}` : "/tontines");
     return { ok: true, message };
   } catch (e) {
@@ -123,50 +126,50 @@ export async function initOrderAction(_: ActionResult, f: FormData) {
 }
 export async function activateAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => { const r = await activateTontine(prisma, { tontineId: tid, actorUserId: uid }); return `Tontine activée : ${r.cycles} tours générés.`; });
+  return run(tid, async (uid, now) => { const r = await activateTontine(prisma, { tontineId: tid, actorUserId: uid, now }); return `Tontine activée : ${r.cycles} tours générés.`; });
 }
 
 export async function declarePaymentAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => {
-    await declarePayment(prisma, { contributionId: s(f, "contributionId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference"), paidAt: localDate(s(f, "paidAt")), note: s(f, "note") });
+  return run(tid, async (uid, now) => {
+    await declarePayment(prisma, { contributionId: s(f, "contributionId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference"), paidAt: localDate(s(f, "paidAt")), note: s(f, "note"), now });
     return "Paiement déclaré : le trésorier va le vérifier.";
   });
 }
 export async function resubmitAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => {
-    await resubmitDeclaration(prisma, { declarationId: s(f, "declarationId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference"), paidAt: localDate(s(f, "paidAt")), note: s(f, "note") });
+  return run(tid, async (uid, now) => {
+    await resubmitDeclaration(prisma, { declarationId: s(f, "declarationId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference"), paidAt: localDate(s(f, "paidAt")), note: s(f, "note"), now });
     return "Déclaration corrigée et renvoyée.";
   });
 }
 export async function reviewAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
   const decision = s(f, "decision") === "REJECT" ? "REJECT" : "VALIDATE";
-  return run(tid, async (uid) => {
-    await reviewDeclaration(prisma, { declarationId: s(f, "declarationId"), actorUserId: uid, decision, reason: s(f, "reason") });
+  return run(tid, async (uid, now) => {
+    await reviewDeclaration(prisma, { declarationId: s(f, "declarationId"), actorUserId: uid, decision, reason: s(f, "reason"), now });
     return decision === "VALIDATE" ? "Paiement validé." : "Paiement rejeté.";
   });
 }
 export async function declarePayoutAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => {
-    const r = await declarePayout(prisma, { cycleId: s(f, "cycleId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference") });
+  return run(tid, async (uid, now) => {
+    const r = await declarePayout(prisma, { cycleId: s(f, "cycleId"), actorUserId: uid, amount: int(f, "amount"), method: s(f, "method") as PaymentMethod, operatorReference: s(f, "reference"), now });
     return r.shortfall > 0 ? `Remise déclarée. Collecte incomplète : il manque ${formatFcfa(r.shortfall)}.` : "Remise déclarée : le bénéficiaire doit confirmer la réception.";
   });
 }
 export async function confirmPayoutAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => {
-    const r = await confirmPayout(prisma, { cycleId: s(f, "cycleId"), actorUserId: uid });
+  return run(tid, async (uid, now) => {
+    const r = await confirmPayout(prisma, { cycleId: s(f, "cycleId"), actorUserId: uid, now });
     return r.completed ? "Réception confirmée. La tontine est terminée." : "Réception confirmée. Le tour suivant est ouvert.";
   });
 }
 export async function waivePenaltyAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => { await waivePenalty(prisma, { contributionId: s(f, "contributionId"), actorUserId: uid, reason: s(f, "reason") }); return "Pénalité annulée."; });
+  return run(tid, async (uid, now) => { await waivePenalty(prisma, { contributionId: s(f, "contributionId"), actorUserId: uid, reason: s(f, "reason"), now }); return "Pénalité annulée."; });
 }
 export async function markSentAction(_: ActionResult, f: FormData) {
   const tid = s(f, "tontineId");
-  return run(tid, async (uid) => { await markReminderSent(prisma, { reminderId: s(f, "reminderId"), actorUserId: uid }); return "Relance marquée comme envoyée."; });
+  return run(tid, async (uid, now) => { await markReminderSent(prisma, { reminderId: s(f, "reminderId"), actorUserId: uid, now }); return "Relance marquée comme envoyée."; });
 }

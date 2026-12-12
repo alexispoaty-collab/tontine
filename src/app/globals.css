@@ -73,3 +73,11 @@ details > summary { cursor: pointer; color: var(--forest); font-weight: 600; }
 .form.inline .btn { padding: 0.45rem 0.7rem; font-size: 0.875rem; }
 .form.mt { margin-top: 0.6rem; }
 .form.mb { margin-bottom: 0.75rem; }
+
+/* Mode démonstration : bandeau permanent, bien distinct du reste de l'application. */
+.sim-bar { position: sticky; top: 0; z-index: 20; background: var(--ochre); color: #fff; font-size: 0.875rem; }
+.sim-bar > details > summary { color: #fff; font-weight: 500; padding: 0.55rem 1rem; list-style: none; max-width: 34rem; margin: 0 auto; }
+.sim-bar > details > summary::-webkit-details-marker { display: none; }
+.sim-bar .sim-panel { background: var(--paper); color: var(--ink); border-bottom: 3px solid var(--ochre); padding: 0.9rem 1rem 1.1rem; display: grid; gap: 0.8rem; }
+.sim-bar .sim-panel > * { max-width: 32rem; width: 100%; margin: 0 auto; }
+.sim-row { display: grid; gap: 0.5rem; }

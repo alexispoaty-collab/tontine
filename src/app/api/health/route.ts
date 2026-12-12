@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 const EXPECTED = [
   "access_code", "account", "audit_log", "contribution", "cycle", "payment_declaration", "reminder",
-  "session", "subscription_invoice", "tontine", "tontine_member", "user", "verification",
+  "session", "simulation", "subscription_invoice", "tontine", "tontine_member", "user", "verification",
 ];
 // Adresse de documentation (RFC 5737) : n'appartient à personne, sert au test d'usurpation.
 const PROBE_IP = "203.0.113.7";

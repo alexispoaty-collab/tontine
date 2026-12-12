@@ -126,6 +126,9 @@ model User {
   pinSetAt            DateTime? // null = compte sans PIN : activation par code d'accès
   pinFailedCount      Int          @default(0)
   pinLockedUntil      DateTime?
+  // Non null = personnage fictif d'un bac à sable de démonstration (voir Simulation).
+  // Un personnage n'a ni PIN ni session : seul l'administrateur propriétaire de la simulation l'incarne.
+  simulationId        String?      @db.VarChar(36)
   createdAt           DateTime     @default(now())
   updatedAt           DateTime     @updatedAt
 
@@ -142,6 +145,10 @@ model User {
   invoicesValidated    SubscriptionInvoice[] @relation("InvoiceValidatedBy")
   auditLogs            AuditLog[]
 
+  simulation       Simulation?  @relation("SimulationUsers", fields: [simulationId], references: [id], onDelete: Restrict)
+  simulationsOwned Simulation[] @relation("SimulationOwner")
+
+  @@index([simulationId])
   @@map("user")
 }
 
@@ -238,10 +245,13 @@ model Tontine {
   completedAt            DateTime?
   cancelledAt            DateTime?
   createdById            String        @db.VarChar(36)
+  // Non null = tontine fictive d'un bac à sable : elle suit l'horloge de sa simulation, et le cron réel l'ignore.
+  simulationId           String?       @db.VarChar(36)
   createdAt              DateTime      @default(now())
   updatedAt              DateTime      @updatedAt
 
-  createdBy User                  @relation("TontineCreatedBy", fields: [createdById], references: [id])
+  createdBy  User                  @relation("TontineCreatedBy", fields: [createdById], references: [id])
+  simulation Simulation?           @relation(fields: [simulationId], references: [id], onDelete: Restrict)
   members   TontineMember[]
   cycles    Cycle[]
   invoices  SubscriptionInvoice[]
@@ -249,7 +259,26 @@ model Tontine {
 
   @@index([createdById])
   @@index([status])
+  @@index([simulationId])
   @@map("tontine")
+}
+
+// Bac à sable de démonstration, propriété d'un administrateur de la plateforme.
+// Il porte sa propre horloge (simulatedNow) : seules les tontines et les personnages qui lui sont rattachés
+// la voient. Les données réelles ne la lisent jamais. Voir src/server/simulation/.
+model Simulation {
+  id           String   @id @default(uuid()) @db.VarChar(36)
+  name         String   @db.VarChar(150)
+  ownerId      String   @db.VarChar(36)
+  simulatedNow DateTime // l'heure « maintenant » de ce bac à sable ; n'avance que par action explicite de l'opérateur
+  createdAt    DateTime @default(now())
+
+  owner    User      @relation("SimulationOwner", fields: [ownerId], references: [id])
+  users    User[]    @relation("SimulationUsers")
+  tontines Tontine[]
+
+  @@index([ownerId])
+  @@map("simulation")
 }
 
 // Une personne = une part. (Les tontines à parts multiples nécessiteraient

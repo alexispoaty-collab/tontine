@@ -25,7 +25,7 @@ export default async function TontinePage({ params }: { params: Promise<{ id: st
         {formatFcfa(t.contributionAmount)} par membre, {FREQUENCY_LABEL[t.frequency].toLowerCase()}. Première échéance le {formatDate(t.startDate)}.
         {t.penaltyAmount > 0 ? ` Pénalité de retard : ${formatFcfa(t.penaltyAmount)} après ${t.penaltyGraceDays} jour(s) de grâce.` : ""}
       </p>
-      <p className="small" style={{ margin: "0.5rem 0 0.5rem" }}><span className="chip">Vous : {ROLE_LABEL[me.role].toLowerCase()}</span></p>
+      <p className="small" style={{ margin: "0.5rem 0 0.5rem" }}><span className="chip">Vous : {ROLE_LABEL[me.role].toLowerCase()}</span>{t.simulationId && <span className="chip chip-late" style={{ marginLeft: "0.4rem" }}>Démonstration</span>}</p>
       {t.status === "DRAFT" ? <DraftView tontine={t} me={me} /> : <ActiveView tontineId={t.id} me={me} />}
       <MemberAccess tontineId={t.id} me={me} members={t.members} />
     </main>

@@ -22,7 +22,7 @@ const REF_USED = () => new DomainError("REFERENCE_ALREADY_USED", "Cette référe
 
 // Un membre déclare son paiement, ou le trésorier/président le fait pour lui (membre sans smartphone).
 // Autorisé sur tous les tours d'une tontine active : payer en avance ou en retard est normal.
-export async function declarePayment(db: Db, input: PaymentInput & { contributionId: string; actorUserId: string }) {
+export async function declarePayment(db: Db, input: PaymentInput & { contributionId: string; actorUserId: string; now?: Date }) {
   const ref = checkPayment(input);
   try {
     return await db.$transaction(async (tx) => {
@@ -36,7 +36,7 @@ export async function declarePayment(db: Db, input: PaymentInput & { contributio
       const d = await tx.paymentDeclaration.create({
         data: {
           contributionId: c.id, amount: input.amount, method: input.method, operatorReference: ref,
-          paidAt: input.paidAt, note: input.note?.trim() || null, declaredById: input.actorUserId,
+          paidAt: input.paidAt, note: input.note?.trim() || null, declaredById: input.actorUserId, declaredAt: input.now ?? new Date(),
         },
       });
       await tx.auditLog.create({
@@ -93,7 +93,7 @@ export async function reviewDeclaration(
 }
 
 // Correction d'une déclaration rejetée (même ligne : la référence reste unique).
-export async function resubmitDeclaration(db: Db, input: PaymentInput & { declarationId: string; actorUserId: string }) {
+export async function resubmitDeclaration(db: Db, input: PaymentInput & { declarationId: string; actorUserId: string; now?: Date }) {
   const ref = checkPayment(input);
   try {
     return await db.$transaction(async (tx) => {
@@ -105,7 +105,7 @@ export async function resubmitDeclaration(db: Db, input: PaymentInput & { declar
       const u = await tx.paymentDeclaration.update({
         where: { id: d.id },
         data: { amount: input.amount, method: input.method, operatorReference: ref, paidAt: input.paidAt, note: input.note?.trim() || null,
-          status: "DECLARED", reviewedById: null, reviewedAt: null, rejectionReason: null, declaredAt: new Date() },
+          status: "DECLARED", reviewedById: null, reviewedAt: null, rejectionReason: null, declaredAt: input.now ?? new Date() },
       });
       await tx.auditLog.create({ data: { tontineId: d.contribution.cycle.tontineId, action: "declaration.resubmitted", entityType: "PaymentDeclaration", entityId: d.id, performedById: input.actorUserId, details: { amount: u.amount, reference: ref } } });
       return u;

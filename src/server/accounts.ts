@@ -1,6 +1,6 @@
 import type { Db } from "./db-types";
 import { DomainError, isUniqueViolation } from "./errors";
-import { tempEmailFor } from "../lib/phone";
+import { tempEmailFor, isFictivePhone } from "../lib/phone";
 import { normalizePhone, needsName } from "./tontine/setup";
 import { LEDGER_TX } from "./tontine/ledger";
 import {
@@ -54,7 +54,7 @@ export async function loginWithPin(db: Db, signIn: SignIn, i: { phone: string; p
   const phone = normalizePhone(i.phone);
   const generic = new DomainError("BAD_CREDENTIALS", "Numéro ou PIN incorrect.");
   const user = await db.user.findUnique({ where: { phoneNumber: phone } });
-  if (!user) throw generic;
+  if (!user || user.simulationId) throw generic; // un personnage fictif ne se connecte jamais
   if (!user.pinSetAt) throw new DomainError("NOT_ACTIVATED", "Ce compte n'est pas encore activé. Utilisez « J'ai un code d'accès » avec le code remis par le responsable de votre tontine.");
   if (!PIN_RE.test(i.pin)) throw generic;
   const attempt = await admitAttempt(db, user.id, now);
@@ -75,6 +75,7 @@ export async function registerAccount(db: Db, port: CredentialPort, i: { name: s
   if (name.length < 2 || name.length > 100 || needsName(name)) throw new DomainError("INVALID_NAME", "Indiquez votre nom complet.");
   assertValidNewPin(i.pin);
   const phone = normalizePhone(i.phone);
+  if (isFictivePhone(phone)) throw new DomainError("INVALID_PHONE", "Numéro invalide. Exemple attendu : +241 77 12 34 56.");
   const known = new DomainError("PHONE_KNOWN", "Ce numéro est déjà enregistré. Connectez-vous avec votre PIN, ou utilisez « J'ai un code d'accès » si le responsable de votre tontine vous en a remis un.");
 
   let userId: string;
@@ -141,6 +142,9 @@ export async function issueAccessCode(db: Db, i: { actorUserId: string; targetUs
   const target = await db.user.findUnique({ where: { id: i.targetUserId } });
   if (!target) throw new DomainError("NOT_FOUND", "Personne introuvable.");
   if (actor.id === target.id) throw new DomainError("SELF_CODE", "Vous ne pouvez pas vous remettre un code à vous-même.");
+  if (actor.simulationId || target.simulationId) {
+    throw new DomainError("SIMULATION_NO_CODE", "Mode démonstration : les personnages fictifs n'ont pas de code d'accès, l'opérateur les incarne directement.");
+  }
   if (actor.platformRole !== "ADMIN") await assertMayIssue(db, actor.id, target);
   const code = generateAccessCode();
   const expiresAt = new Date(now.getTime() + ACCESS_CODE_TTL_MS);
@@ -162,7 +166,7 @@ export async function claimWithAccessCode(db: Db, port: CredentialPort, i: { pho
   const phone = normalizePhone(i.phone);
   const bad = "Code d'accès incorrect ou expiré.";
   const user = await db.user.findUnique({ where: { phoneNumber: phone } });
-  if (!user) throw new DomainError("BAD_CODE", `${bad} Demandez-en un nouveau au responsable de votre tontine.`);
+  if (!user || user.simulationId) throw new DomainError("BAD_CODE", `${bad} Demandez-en un nouveau au responsable de votre tontine.`);
   const attempt = await admitAttempt(db, user.id, now);
   const consumed = await db.accessCode.updateMany({
     where: { userId: user.id, codeHash: hashAccessCode(user.id, i.code), usedAt: null, expiresAt: { gt: now } },
